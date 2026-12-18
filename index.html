@@ -163,3 +163,166 @@ window.addEventListener('keyup', e => {
   if (e.key === 'ArrowRight' || e.key === 'd') keys.right = false;
   if (e.key === ' ') keys.boost = false;
 });
+function toggleCar() {
+  if (player.inCar) {
+    player.inCar = false;
+    currentCar.x = player.x + 30;
+    currentCar.y = player.y;
+    currentCar = null;
+  } else {
+    for (let c of cars) {
+      if (Math.hypot(player.x - c.x, player.y - c.y) < 55) {
+        player.inCar = true;
+        currentCar = c;
+        player.wanted = Math.min(5, player.wanted + 1);
+        break;
+      }
+    }
+  }
+}
+
+const modMenu = document.getElementById('modMenu');
+document.getElementById('modBtn').addEventListener('click', () => {
+  modMenu.style.display = modMenu.style.display === 'block' ? 'none' : 'block';
+});
+
+function bindMod(id, key) {
+  const btn = document.getElementById(id);
+  btn.addEventListener('click', () => {
+    mods[key] = !mods[key];
+    btn.textContent = mods[key] ? 'مفعّل' : 'إيقاف';
+    btn.className = mods[key] ? 'on' : 'off';
+  });
+}
+bindMod('mSpeed', 'speed');
+bindMod('mGod', 'god');
+bindMod('mFly', 'fly');
+bindMod('mMoney', 'moneyRain');
+bindMod('mNeon', 'neon');
+
+document.getElementById('spawnCar').addEventListener('click', () => {
+  cars.push({ x: player.x + 45, y: player.y, w: 46, h: 24, angle: 0, c: '#00d2ff' });
+});
+document.getElementById('clearWanted').addEventListener('click', () => {
+  player.wanted = 0;
+});
+
+function hitsBuilding(x, y, r) {
+  if (mods.fly) return false;
+  return buildings.some(b => x + r > b.x && x - r < b.x + b.w && y + r > b.y && y - r < b.y + b.h);
+}
+
+function update() {
+  let spd = player.inCar ? 6.5 : 3.5;
+  if (mods.speed) spd *= 2.2;
+  if (keys.boost) spd *= 1.6;
+
+  let dx = 0, dy = 0;
+  if (keys.up) dy -= 1;
+  if (keys.down) dy += 1;
+  if (keys.left) dx -= 1;
+  if (keys.right) dx += 1;
+
+  if (dx !== 0 || dy !== 0) {
+    player.angle = Math.atan2(dy, dx);
+    const nx = player.x + dx * spd;
+    const ny = player.y + dy * spd;
+    if (!hitsBuilding(nx, player.y, 14)) player.x = nx;
+    if (!hitsBuilding(player.x, ny, 14)) player.y = ny;
+  }
+
+  if (player.inCar && currentCar) {
+    currentCar.x = player.x;
+    currentCar.y = player.y;
+    currentCar.angle = player.angle;
+  }
+
+  if (mods.moneyRain) {
+    player.money += 15;
+  }
+
+  if (mods.god) player.hp = 100;
+
+  for (let i = cash.length - 1; i >= 0; i--) {
+    if (Math.hypot(player.x - cash[i].x, player.y - cash[i].y) < 28) {
+      player.money += 250;
+      cash.splice(i, 1);
+      cash.push({ x: Math.random()*1100 + 50, y: Math.random()*750 + 50 });
+    }
+  }
+
+  document.getElementById('money').textContent = player.money;
+  document.getElementById('wanted').textContent = player.wanted;
+  document.getElementById('hp').textContent = player.hp;
+}
+
+function draw() {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+  const camX = player.x - canvas.width / 2;
+  const camY = player.y - canvas.height / 2;
+  ctx.save();
+  ctx.translate(-camX, -camY);
+
+  ctx.fillStyle = '#333';
+  ctx.fillRect(0, 0, 1300, 900);
+
+  ctx.strokeStyle = 'rgba(255,255,255,0.15)';
+  ctx.lineWidth = 4;
+  ctx.setLineDash([20, 20]);
+  for (let y = 100; y < 900; y += 300) {
+    ctx.beginPath(); ctx.moveTo(0, y); ctx.lineTo(1300, y); ctx.stroke();
+  }
+  ctx.setLineDash([]);
+
+  buildings.forEach(b => {
+    ctx.fillStyle = 'rgba(0,0,0,0.4)';
+    ctx.fillRect(b.x + 8, b.y + 8, b.w, b.h);
+    ctx.fillStyle = b.c;
+    ctx.fillRect(b.x, b.y, b.w, b.h);
+    ctx.strokeStyle = '#111';
+    ctx.strokeRect(b.x, b.y, b.w, b.h);
+  });
+
+  cash.forEach(c => {
+    ctx.fillStyle = '#2ecc71';
+    ctx.fillRect(c.x - 10, c.y - 6, 20, 12);
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.fillText('$', c.x - 3, c.y + 4);
+  });
+
+  cars.forEach(c => {
+    ctx.save();
+    ctx.translate(c.x, c.y);
+    ctx.rotate(c.angle);
+    if (mods.neon) {
+      ctx.shadowColor = '#00ffff';
+      ctx.shadowBlur = 18;
+    }
+    ctx.fillStyle = mods.neon && c === currentCar ? '#00ffff' : c.c;
+    ctx.fillRect(-c.w/2, -c.h/2, c.w, c.h);
+    ctx.fillStyle = '#111';
+    ctx.fillRect(-8, -c.h/2 + 3, 18, c.h - 6);
+    ctx.restore();
+  });
+
+  if (!player.inCar) {
+    ctx.save();
+    ctx.translate(player.x, player.y);
+    ctx.rotate(player.angle);
+    ctx.fillStyle = '#8d5524';
+    ctx.beginPath(); ctx.arc(0, 0, 12, 0, Math.PI*2); ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.fillRect(-8, -10, 8, 20);
+    ctx.restore();
+  }
+
+  ctx.restore();
+  requestAnimationFrame(() => { update(); draw(); });
+}
+
+draw();
+</script>
+</body>
+</html>
